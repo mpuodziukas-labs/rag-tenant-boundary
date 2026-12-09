@@ -2,6 +2,8 @@
 
 Proves: a vector store manifest and its retrieval log are checked fail-closed for cross-tenant retrieval, missing acls, tampered chunks, stale chunks, mixed embedding dimensions, poisoned chunk text and answer leakage, and a test suite kills seeded defects in the gate. Verify in 60s: `python3 evaluate.py`
 
+Result: `bash run.sh` prints `mutants: 53/53 killed`.
+
 Engineering evidence, not legal advice, no certification claimed. All data is synthetic and labeled synthetic.
 
 ## The problem
