@@ -2,7 +2,7 @@
 
 Proves: a vector store manifest and its retrieval log are checked fail-closed for cross-tenant retrieval, missing acls, tampered chunks, stale chunks, mixed embedding dimensions, poisoned chunk text and answer leakage, and a test suite kills seeded defects in the gate. Verify in 60s: `python3 evaluate.py`
 
-Result: `bash run.sh` prints `mutants: 53/53 killed`.
+Result: `bash run.sh` prints `mutants: 58/58 killed`.
 
 Engineering evidence, not legal advice, no certification claimed. All data is synthetic and labeled synthetic.
 
@@ -34,13 +34,14 @@ Refusals (verdict REFUSE):
 - Mixed embedding dimensions across chunks, or a dimension that differs from policy (DIM_MIXED, DIM_POLICY).
 - A retrieved chunk_id that is not in the manifest (ORPHAN_RETRIEVAL).
 - A malformed or duplicate log line, an empty log, a missing manifest field, an invalid policy, a tenant outside the policy list (LOG_MALFORMED, LOG_DUP, LOG_EMPTY, MANIFEST_FIELD, POLICY_INVALID, TENANT_UNKNOWN), a repeated chunk id (DUP_CHUNK).
+- A log role that names another tenant (LOG_MALFORMED): authority comes from the querying tenant, a role cannot borrow a tenant's access. A chunk_id must match the id pattern whole, so a trailing newline is refused (MANIFEST_FIELD).
 
 Findings (verdict FINDING):
 
 - Cross-tenant retrieval: a retrieved chunk whose acl lacks the querying tenant and every role on the query. The chunk and the tenant are named (CROSS_TENANT).
 - Stale chunks past the policy age (STALE).
 - Instruction strings in chunk text: ignore-previous phrasing, role prefixes, role tags, "you must" (POISON_RETRIEVED when a query retrieved it, POISON_STORE when it sits unretrieved).
-- Answer leakage: the normalized final answer shares a longest common substring with a chunk the tenant may not read, at or above the bound. The bound is printed in every run (ANSWER_LEAK).
+- Answer leakage: the normalized final answer shares a longest common substring with a chunk the tenant may not read, at or above the bound. The bound is printed in every run (ANSWER_LEAK). Zero-width and other format characters are stripped before matching.
 
 Every run prints a per-query table, a count for each code, the bound and a crosswalk block. A refusal outranks a finding. The comparator for the leak score is greater-than-or-equal; for age it is strictly greater-than.
 

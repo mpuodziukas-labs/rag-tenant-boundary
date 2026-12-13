@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- fix: refuse a role naming another tenant, whole-match chunk ids, strip format chars before the leak check
 - ci: hash-locked test dependencies (--require-hashes) and SHA-pinned actions
 
 ## 2026-12-13 | SHA: this commit | feat: add make targets and spec for senior bar

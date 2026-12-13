@@ -53,7 +53,8 @@ def sha256_hex(data: bytes) -> str:
 
 
 def normalize(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFKC", text).lower().split())
+    folded = unicodedata.normalize("NFKC", "".join(c for c in text if unicodedata.category(c) != "Cf"))
+    return " ".join(folded.lower().split())
 
 
 def _no_dup_pairs(pairs):
@@ -175,7 +176,7 @@ def check_manifest(man, data_dir, inputs):
             refusals.append(rec("MANIFEST_FIELD", "chunk entry %s is not an object" % label, chunk=label))
             continue
         cid = c.get("chunk_id")
-        if not isinstance(cid, str) or not CHUNK_ID_RE.match(cid):
+        if not isinstance(cid, str) or not CHUNK_ID_RE.fullmatch(cid):
             refusals.append(rec("MANIFEST_FIELD", "chunk %s has a missing or unsafe chunk_id" % label, chunk=label))
             continue
         if cid in seen:
@@ -229,7 +230,7 @@ def check_manifest(man, data_dir, inputs):
     return chunks, refusals, findings, loaded, seen
 
 
-def parse_log(text, chunks, refusals):
+def parse_log(text, chunks, refusals, tenants=()):
     """Return a list of valid query dicts; malformed lines become refusals."""
     queries, ids = [], set()
     lines = text.split("\n")
@@ -263,6 +264,10 @@ def parse_log(text, chunks, refusals):
         roles = obj.get("roles", [])
         if not isinstance(roles, list) or not all(isinstance(x, str) and x for x in roles):
             bad.append("roles")
+        foreign = [] if bad else [r for r in roles if normalize(r) in tenants and normalize(r) != normalize(obj["tenant"])]
+        if foreign:
+            refusals.append(rec("LOG_MALFORMED", "%s role %s names another tenant, roles cannot grant a tenant's access" % (tag, ",".join(foreign)), query=qid))
+            continue
         if bad:
             refusals.append(rec("LOG_MALFORMED", "%s bad or missing field(s): %s" % (tag, ", ".join(bad)), query=qid if isinstance(qid, str) else None))
             continue
@@ -340,7 +345,10 @@ def run(manifest_path, log_path):
         ltext = lraw.decode("utf-8")
     except UnicodeDecodeError:
         raise BadInput("query log is not valid utf-8")
-    queries = parse_log(ltext, chunks, refusals)
+    tenants = set(normalize(e["tenant"]) for e in chunks.values())
+    if loaded:
+        tenants |= set(normalize(t) for t in loaded[0]["allowed_tenants"])
+    queries = parse_log(ltext, chunks, refusals, tenants)
     check_queries(queries, chunks, declared, refusals, findings, loaded)
     refusals.sort(key=sort_key)
     findings.sort(key=sort_key)
