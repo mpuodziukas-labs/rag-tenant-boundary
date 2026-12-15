@@ -12,6 +12,14 @@ OWASP LLM08:2025 (Vector and Embedding Weaknesses) is about the embedding store 
 
 This repo is one CLI, `python3 gate.py`. It turns a store manifest and a retrieval log into a verdict, an exit code and an optional JSON report.
 
+## Quickstart
+
+```sh
+make test
+```
+
+`make selftest` runs the planted-bug check: each planted bug must make the tests fail.
+
 ## Run it
 
 ```
