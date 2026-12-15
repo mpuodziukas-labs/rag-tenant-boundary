@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- docs: plain wording in README (2026-12-14)
+
 ## 2026-12-13
 
 - fix: refuse a role naming another tenant, whole-match chunk ids, strip format chars before the leak check
