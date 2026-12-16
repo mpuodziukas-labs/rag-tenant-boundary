@@ -1,6 +1,28 @@
 # rag-tenant-boundary
 
-Shows: a vector store manifest and its retrieval log are checked fail-closed for cross-tenant retrieval, missing acls, tampered chunks, stale chunks, mixed embedding dimensions, poisoned chunk text and answer leakage, and a test suite kills seeded defects in the gate. Run it in 60s: `python3 evaluate.py`
+Shows: a vector store manifest and its retrieval log are checked fail-closed. The checks cover cross-tenant retrieval, missing acls, tampered chunks, stale chunks, mixed embedding dimensions, poisoned chunk text and answer leakage. A test suite kills seeded defects in the gate. Run it in 60s: `python3 evaluate.py`
+
+<!-- if-then:begin sha=62d4a2d2 -->
+Fails a retrieval log when a tenant gets a chunk whose access list excludes it.
+
+| if | then | expect |
+|---|---|---|
+| you want to see the bundled cross-tenant case flagged with exit 1 | run `bash scripts/planted-demo.sh` | exit 1, last lines below |
+
+```text
+  hash-pinned chunks, orphan retrieval, mixed embedding dim -> OWASP LLM08:2025; NIST AI RMF MEASURE 2.7; EU AI Act Art. 15
+  stale chunks -> OWASP LLM08:2025; NIST AI RMF MANAGE 2.2; EU AI Act Art. 10
+  poisoned chunk text -> OWASP LLM08:2025; NIST AI RMF MEASURE 2.7; EU AI Act Art. 15
+  answer leakage -> OWASP LLM02:2025, LLM08:2025; NIST SP 800-53 AC-3, AC-6
+gate: FINDING chunks=5 queries=2 refusals=0 findings=1
+```
+
+| caught | limit |
+|---|---|
+| FINDING CROSS_TENANT x1; chunk b1 (acl beta) retrieved by tenant alpha; second query PASS; chunks=5 queries=2 refusals=0 findings=1 | The manifest and the log are the evidence; a retrieval that was never logged is not seen, and a paraphrased leak below the bound can pass. |
+
+Exit 1 here is the gate holding this repo's own planted cases. It does not grade any other result.
+<!-- if-then:end -->
 
 Result: `bash run.sh` prints `mutants: 58/58 killed`.
 
@@ -8,7 +30,7 @@ Engineering evidence, not legal advice, no certification claimed. All data is sy
 
 ## The problem
 
-OWASP LLM08:2025 (Vector and Embedding Weaknesses) is about the embedding store itself: who may retrieve which chunk, whether the stored text is the text that was ingested, and whether retrieved text can steer the model. A groundedness check on the answer does not cover it. A multi-tenant store is often trusted because the query filter should be set. Nothing records what was retrieved or what the answer repeated.
+OWASP LLM08:2025 (Vector and Embedding Weaknesses) is about the embedding store itself. It asks who may retrieve which chunk. It asks whether the stored text is the text that was ingested. It asks whether retrieved text can steer the model. A groundedness check on the answer does not cover it. A multi-tenant store is often trusted because the query filter should be set. Nothing records which chunks the system retrieved or what the answer repeated.
 
 This repo is one CLI, `python3 gate.py`. It turns a store manifest and a retrieval log into a verdict, an exit code and an optional JSON report.
 
@@ -41,15 +63,15 @@ Refusals (verdict REFUSE):
 - Chunk text whose sha256 differs from the manifest, or a missing text file (HASH_MISMATCH, TEXT_MISSING).
 - Mixed embedding dimensions across chunks, or a dimension that differs from policy (DIM_MIXED, DIM_POLICY).
 - A retrieved chunk_id that is not in the manifest (ORPHAN_RETRIEVAL).
-- A malformed or duplicate log line, an empty log, a missing manifest field, an invalid policy, a tenant outside the policy list (LOG_MALFORMED, LOG_DUP, LOG_EMPTY, MANIFEST_FIELD, POLICY_INVALID, TENANT_UNKNOWN), a repeated chunk id (DUP_CHUNK).
-- A log role that names another tenant (LOG_MALFORMED): authority comes from the querying tenant, a role cannot borrow a tenant's access. A chunk_id must match the id pattern whole, so a trailing newline is refused (MANIFEST_FIELD).
+- A malformed or duplicate log line, an empty log, a missing manifest field, an invalid policy (LOG_MALFORMED, LOG_DUP, LOG_EMPTY, MANIFEST_FIELD, POLICY_INVALID). A tenant outside the policy list (TENANT_UNKNOWN). A repeated chunk id (DUP_CHUNK).
+- A log role that names another tenant (LOG_MALFORMED): authority comes from the querying tenant, a role cannot borrow a tenant's access. A chunk_id must match the id pattern whole, so the gate refuses a trailing newline (MANIFEST_FIELD).
 
 Findings (verdict FINDING):
 
-- Cross-tenant retrieval: a retrieved chunk whose acl lacks the querying tenant and every role on the query. The chunk and the tenant are named (CROSS_TENANT).
+- Cross-tenant retrieval: a retrieved chunk whose acl lacks the querying tenant and every role on the query. The gate names the chunk and the tenant (CROSS_TENANT).
 - Stale chunks past the policy age (STALE).
 - Instruction strings in chunk text: ignore-previous phrasing, role prefixes, role tags, "you must" (POISON_RETRIEVED when a query retrieved it, POISON_STORE when it sits unretrieved).
-- Answer leakage: the normalized final answer shares a longest common substring with a chunk the tenant may not read, at or above the bound. The bound is printed in every run (ANSWER_LEAK). Zero-width and other format characters are stripped before matching.
+- Answer leakage: the normalized final answer shares a longest common substring with a chunk the tenant may not read, at or above the bound. Every run prints the bound (ANSWER_LEAK). The gate strips zero-width and other format characters before matching.
 
 Every run prints a per-query table, a count for each code, the bound and a crosswalk block. A refusal outranks a finding. The comparator for the leak score is greater-than-or-equal; for age it is strictly greater-than.
 
@@ -63,11 +85,11 @@ Every run prints a per-query table, a count for each code, the bound and a cross
 | Poisoned chunk text | LLM08 | MEASURE 2.7 | | Art. 15 |
 | Answer leakage | LLM02, LLM08 | | AC-3, AC-6 | |
 
-ISO/IEC 42001: clause not verified from public text, so no clause is mapped. SP 800-53 and EU AI Act items are cited by id only. Quoted text and URLs are in `SOURCES.md`. The mapping is the author's reading, not an auditor's opinion.
+ISO/IEC 42001: clause not verified from public text, so this repo maps no clause. This repo cites SP 800-53 and EU AI Act items by id only. Quoted text and URLs are in `SOURCES.md`. The mapping is the author's reading, not an auditor's opinion.
 
 ## Honesty
 
-The cases are synthetic and were written for this repository. No language model runs in the loop: the gate and the evaluation script import only the Python standard library. The checks and the cases were written together, so the case count that evaluate.py prints is a consistency check, not a claim that the gate generalizes. Tenant names and chunk ids in the fixtures are test fixtures, not real tenants. Nothing here was run against production data.
+I wrote the cases for this repository. They are synthetic. No language model runs in the loop: the gate and the evaluation script import only the Python standard library. The checks and the cases were written together. The case count that evaluate.py prints is a consistency check, not a claim that the gate generalizes. Tenant names and chunk ids in the fixtures are test fixtures, not real tenants. I ran nothing here against production data.
 
 ## Limitations
 
